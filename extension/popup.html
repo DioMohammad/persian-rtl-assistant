@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Persian RTL Assistant</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <main>
+    <header>
+      <img src="icons/icon-48.png" alt="" width="40" height="40">
+      <div><h1>دستیار راست‌چین فارسی</h1><p class="version" dir="ltr">Persian RTL Assistant · 1.0.3</p></div>
+    </header>
+    <fieldset>
+      <legend>حالت نمایش گفتگو</legend>
+      <label class="option"><input type="radio" name="mode" value="auto"><span><strong>هوشمند</strong><small>فارسی راست‌چین، انگلیسی چپ‌چین</small></span></label>
+      <label class="option"><input type="radio" name="mode" value="rtl"><span><strong>همیشه راست‌چین</strong><small>تمام متن گفتگو، بجز کد و فرمول</small></span></label>
+      <label class="option"><input type="radio" name="mode" value="off"><span><strong>خاموش</strong><small>بازگشت به حالت اصلی سایت</small></span></label>
+    </fieldset>
+    <section class="switches" aria-label="تنظیمات دیگر">
+      <label><span>راست‌چین کادر نوشتن پیام</span><input type="checkbox" id="prompt" role="switch"></label>
+      <label><span>تنظیم جهت جدول‌ها</span><input type="checkbox" id="tables" role="switch"></label>
+      <label><span>اصلاح ترتیب عدد و واحد</span><input type="checkbox" id="numbers" role="switch"></label>
+    </section>
+    <div class="preview" id="preview" aria-label="پیش‌نمایش">
+      <p class="preview-fa">برای اجرای Python از دستور زیر استفاده کنید:</p>
+      <pre><code>print("Hello, world!")</code></pre>
+      <p class="preview-en">Code stays left-to-right.</p>
+    </div>
+    <footer><span id="status" role="status">در حال بارگذاری…</span><span class="private">پردازش محلی • افزونه مستقل</span></footer>
+  </main>
+  <script src="settings.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

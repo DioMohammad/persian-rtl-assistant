@@ -1,0 +1,66 @@
+/* The extension owns data-pcrtl-* attributes and reversible numeric bidi boundaries. */
+:root [data-pcrtl-text="rtl"], :root [data-pcrtl-prompt="rtl"] {
+  unicode-bidi: isolate !important;
+  direction: rtl !important;
+  text-align: right !important;
+}
+:root [data-pcrtl-text="ltr"], :root [data-pcrtl-prompt="ltr"] {
+  unicode-bidi: isolate !important;
+  direction: ltr !important;
+  text-align: left !important;
+}
+/* An RTL list or table needs logical ordering, not a mirrored whole page. */
+:root [data-pcrtl-flow="rtl"] { direction: rtl !important; unicode-bidi: isolate !important; }
+:root [data-pcrtl-flow="ltr"] { direction: ltr !important; unicode-bidi: isolate !important; }
+:is(ul, ol)[data-pcrtl-flow="rtl"] {
+  padding-inline-start: 1.65em !important;
+  padding-inline-end: 0 !important;
+}
+:is(ul, ol)[data-pcrtl-flow="ltr"] {
+  padding-inline-start: 1.65em !important;
+  padding-inline-end: 0 !important;
+}
+blockquote[data-pcrtl-flow="rtl"] {
+  border-inline-start: 3px solid currentColor;
+  border-inline-end: 0 !important;
+  padding-inline-start: .8em !important;
+  padding-inline-end: 0 !important;
+}
+/* Isolate executable code, inline identifiers, and math from surrounding bidi flow. */
+[data-pcrtl-scope] :is(pre, code, kbd, samp, .katex, .katex-display, math, mjx-container, [data-math]) {
+  direction: ltr !important;
+  unicode-bidi: isolate !important;
+}
+[data-pcrtl-scope] :is(pre, pre code) {
+  text-align: left !important;
+}
+[data-pcrtl-scope] :is(pre, code, .katex, .katex-display, math, mjx-container, [data-math]) :is([data-pcrtl-text], [data-pcrtl-flow]) {
+  direction: ltr !important;
+  unicode-bidi: isolate !important;
+}
+/* Numeric-only table cells follow the table's direction without reversing digits. */
+table[data-pcrtl-flow] :is(th,td):not([data-pcrtl-text]) { text-align: start !important; }
+
+/* Inline emphasis/formatting must participate in the paragraph, not pick its
+   own direction based on its first strong character (e.g. SpaceX). */
+:root [data-pcrtl-inline="1"] {
+  direction: inherit !important;
+  unicode-bidi: normal !important;
+  text-align: inherit !important;
+}
+
+/* Column order follows the table language; individual cells preserve local
+   direction (e.g. Falcon 9 reads LTR but aligns to the right in Persian tables).
+   Role-based tables/rows cover renderers that use CSS grid or flex. */
+:root [data-pcrtl-table="rtl"], :root [data-pcrtl-row="rtl"] {
+  direction: rtl !important;
+}
+:root [data-pcrtl-table="ltr"], :root [data-pcrtl-row="ltr"] {
+  direction: ltr !important;
+}
+:root [data-pcrtl-cell="rtl"], :root [data-pcrtl-cell="rtl"] :is(p,div,span)[data-pcrtl-text] {
+  text-align: right !important;
+}
+:root [data-pcrtl-cell="ltr"], :root [data-pcrtl-cell="ltr"] :is(p,div,span)[data-pcrtl-text] {
+  text-align: left !important;
+}

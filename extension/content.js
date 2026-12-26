@@ -1,0 +1,290 @@
+(() => {
+  'use strict';
+  // Prefer stable role attributes; fall back to prose inside conversation turns.
+  const ROLE = '[data-message-author-role="assistant"], [data-message-author-role="user"], [data-message-id]';
+  const TURN = '[data-testid^="conversation-turn"], [data-turn-id], article[data-turn]';
+  const PROSE = '.markdown, [data-testid="user-message"], .whitespace-pre-wrap, [data-testid*="message-content"]';
+  const MAIN = 'main, [role="main"], #thread';
+  const TABLE = 'table,[role="table"],[role="grid"]';
+  const ROW = 'tr,[role="row"]';
+  const CELL = 'td,th,[role="cell"],[role="gridcell"],[role="columnheader"],[role="rowheader"]';
+  const HEADER = 'thead th,th,[role="columnheader"]';
+  const SEMANTIC = `p,h1,h2,h3,h4,h5,h6,li,blockquote,ul,ol,${TABLE},${CELL},dt,dd,figcaption`;
+  const NO_NUMBERS = 'a, [role="link"], [data-pcrtl-no-numbers]';
+  const INLINE = 'div,section,span,strong,b,em,i,a,small,u,s,del,ins,mark,sub,sup';
+  const EXTRA_BLOCK = 'div,span,section,[dir="auto"],[dir="rtl"],[dir="ltr"]';
+  const FALLBACK = `${SEMANTIC},${EXTRA_BLOCK}`;
+  const PROMPT = '#prompt-textarea, textarea[data-testid="prompt-textarea"], [contenteditable="true"][data-testid="prompt-textarea"]';
+  const EXCLUDE = 'pre, code, kbd, samp, .katex, .katex-display, math, mjx-container, [data-math], svg, canvas, button, input, select, textarea, [role="button"], [role="menu"], [role="toolbar"], [role="dialog"], nav, aside, [role="navigation"], [role="menuitem"], [role="tab"], [role="tablist"], [role="tooltip"], [data-testid*="citation"], [data-citation], [contenteditable="true"], script, style, iframe, [hidden], [aria-hidden="true"]';
+  const BLOCKS = `${FALLBACK},summary,${INLINE}`;
+  const ANY_BLOCK = 'p,h1,h2,h3,h4,h5,h6,li,blockquote,ul,ol,table,td,th,dt,dd,figcaption,summary,div,section,article,pre,footer,header,nav,form';
+  const ATTRS = ['data-pcrtl-text', 'data-pcrtl-flow', 'data-pcrtl-inline', 'data-pcrtl-prompt', 'data-pcrtl-scope', 'data-pcrtl-table', 'data-pcrtl-cell', 'data-pcrtl-row'];
+  const MARKED = ATTRS.map(a => `[${a}]`).join(',');
+  let settings = PCRTL_DEFAULTS;
+  let frame = 0;
+  let ready = false;
+  const dirty = new Set();
+  const dirtyPrompts = new Set();
+  const activeRoots = new Set();
+  const activePrompts = new Set();
+  const numberChanges = new Map();
+
+  function setAttr(el, name, value) {
+    if (value) {
+      if (el.getAttribute(name) !== value) el.setAttribute(name, value);
+    } else if (el.hasAttribute(name)) el.removeAttribute(name);
+  }
+  function clearMarks(el) { for (const attr of ATTRS) el.removeAttribute(attr); }
+  function clearTree(root) {
+    for (const node of numberChanges.keys()) if (root.contains(node)) restoreNumber(node);
+    clearMarks(root);
+    root.querySelectorAll(MARKED).forEach(clearMarks);
+  }
+  function direction(text, mode = settings.mode) { return pcrtlDirection(text, mode); }
+  function visibleText(el) {
+    // Skip code, math, action labels, and nested controls; never use innerHTML.
+    let result = '';
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, {
+      acceptNode(node) {
+        if (node.nodeType === Node.ELEMENT_NODE && node.matches(EXCLUDE)) return NodeFilter.FILTER_REJECT;
+        return node.nodeType === Node.TEXT_NODE ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP;
+      }
+    });
+    let node;
+    while ((node = walker.nextNode())) result += node.nodeValue + ' ';
+    return result;
+  }
+  function isProseDiv(el) {
+    if (el.querySelector(ANY_BLOCK)) return false;
+    if (el.querySelector('input, select, iframe, canvas, [role="toolbar"]')) return false;
+    // Inline source/citation buttons often appear at the end of real prose.
+    // They are excluded by visibleText, but don't disqualify the paragraph itself.
+    const display = getComputedStyle(el).display;
+    if (/flex|grid/.test(display) && el.children.length > 0) return false;
+    return true;
+  }
+  // ChatGPT has several message renderers. Prefer explicit messages; otherwise
+  // use the nearest prose block in the main conversation, never the navigation.
+  function fallbackRoot(el, main) {
+    const group = el.closest(`${TABLE},ul,ol,blockquote`);
+    if (group && main.contains(group)) return group;
+    const semantic = el.closest(SEMANTIC);
+    if (semantic && main.contains(semantic)) return semantic;
+    let candidate = el.closest(EXTRA_BLOCK);
+    while (candidate && candidate !== main && main.contains(candidate)) {
+      if (isProseDiv(candidate) && visibleText(candidate).trim()) {
+        let parent = candidate.parentElement;
+        while (parent && parent !== main && main.contains(parent) && parent.matches(EXTRA_BLOCK) && isProseDiv(parent)) {
+          candidate = parent; parent = parent.parentElement;
+        }
+        return candidate;
+      }
+      candidate = candidate.parentElement?.closest(EXTRA_BLOCK);
+    }
+    return null;
+  }
+  function rootFor(el) {
+    if (!el || el.nodeType !== Node.ELEMENT_NODE || el.closest(EXCLUDE)) return null;
+    const role = el.closest(ROLE);
+    if (role) return role;
+    const turn = el.closest(TURN);
+    if (turn) return turn;
+    const main = el.closest(MAIN);
+    if (!main) return null;
+    const prose = el.closest(PROSE + ', article, [role="article"]');
+    return prose && main.contains(prose) ? prose : fallbackRoot(el, main);
+  }
+  function isCandidate(el) { return rootFor(el) === el; }
+  function inlineInText(el) {
+    if (!el.matches(INLINE) || getComputedStyle(el).display !== 'inline') return false;
+    const parent = el.parentElement?.closest('[data-pcrtl-text]');
+    // Nested inline spans with dir=auto or unicode-bidi:plaintext can override
+    // the paragraph base direction despite the parent being right-aligned.
+    return !!parent && !!visibleText(el).match(/[\p{Script=Arabic}\p{Script=Hebrew}]/u);
+  }
+  function scan(root) {
+    if (!root.isConnected || !isCandidate(root)) { clearTree(root); activeRoots.delete(root); return; }
+    if (settings.mode === 'off') return;
+    activeRoots.add(root);
+    // A nonempty sentinel is used so the attribute survives setAttr.
+    setAttr(root, 'data-pcrtl-scope', '1');
+    const candidates = [root, ...root.querySelectorAll(`${BLOCKS},${ROW}`)];
+    for (const el of candidates) {
+      if (el.closest(EXCLUDE) || (!settings.tables && el.closest(TABLE))) {
+        for (const attr of ['data-pcrtl-text','data-pcrtl-flow','data-pcrtl-inline','data-pcrtl-table','data-pcrtl-cell','data-pcrtl-row']) setAttr(el, attr, null); continue;
+      }
+      if (el.matches(TABLE)) {
+        const headers = [...el.querySelectorAll(HEADER)].filter(h => h.closest(TABLE) === el).map(visibleText);
+        const flow = pcrtlTableDirection(headers, visibleText(el), settings.mode);
+        setAttr(el, 'data-pcrtl-table', flow);
+        setAttr(el, 'data-pcrtl-flow', flow);
+        setAttr(el, 'data-pcrtl-text', null);
+        setAttr(el, 'data-pcrtl-inline', null);
+        continue;
+      }
+      if (el.matches(ROW) && el.closest(TABLE)) {
+        const flow = el.closest(TABLE).getAttribute('data-pcrtl-table');
+        setAttr(el, 'data-pcrtl-row', flow);
+        continue;
+      }
+      if (el.matches(CELL) && el.closest(TABLE)) {
+        const flow = el.closest(TABLE).getAttribute('data-pcrtl-table');
+        const text = visibleText(el);
+        // Cell alignment follows the whole table, but English and numeric data
+        // retain their own LTR reading direction, even in forced RTL mode.
+        const local = pcrtlDirection(text, 'auto') || (/\p{N}/u.test(text) ? 'ltr' : flow);
+        setAttr(el, 'data-pcrtl-cell', flow);
+        setAttr(el, 'data-pcrtl-text', local);
+        setAttr(el, 'data-pcrtl-flow', null);
+        setAttr(el, 'data-pcrtl-inline', null);
+        continue;
+      }
+      if (inlineInText(el)) {
+        setAttr(el, 'data-pcrtl-inline', '1');
+        setAttr(el, 'data-pcrtl-text', null);
+        setAttr(el, 'data-pcrtl-flow', null);
+        continue;
+      }
+      setAttr(el, 'data-pcrtl-inline', null);
+      if (el.matches('ul,ol,blockquote')) {
+        setAttr(el, 'data-pcrtl-flow', direction(visibleText(el)));
+        setAttr(el, 'data-pcrtl-text', el.matches('blockquote') && !el.querySelector(ANY_BLOCK) ? direction(visibleText(el)) : null);
+      } else {
+        const canStyle = el.matches('p,h1,h2,h3,h4,h5,h6,li,td,th,dt,dd,figcaption,summary') || ((el.matches(EXTRA_BLOCK) || el === root) && (el === root || /^(block|flow-root|list-item|inline-block)$/.test(getComputedStyle(el).display)) && isProseDiv(el));
+        setAttr(el, 'data-pcrtl-text', canStyle ? direction(visibleText(el), el.closest(CELL) ? 'auto' : settings.mode) : null);
+        setAttr(el, 'data-pcrtl-flow', null);
+      }
+    }
+    formatNumbers(root);
+  }
+  // Local display-only bidi boundaries are inserted in EXISTING text nodes:
+  // no element is split, moved, added or removed from React's DOM tree.
+  function restoreNumber(node) {
+    const record = numberChanges.get(node);
+    if (!record) return;
+    if (node.data === record.rendered) node.data = record.original;
+    else if (node.data.includes('\u2066\u200e') || node.data.includes('\u200e\u2069')) node.data = pcrtlStripMarkers(node.data);
+    numberChanges.delete(node);
+  }
+  function formatNumbers(root) {
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    let node;
+    while ((node = walker.nextNode())) {
+      const parent = node.parentElement;
+      const record = numberChanges.get(node);
+      if (record && node.data !== record.rendered) {
+        // Streaming or a client render replaced the text; keep the new text.
+        restoreNumber(node);
+      }
+      const local = parent?.closest('[data-pcrtl-text], [data-pcrtl-flow]');
+      const isRtl = local && (local.getAttribute('data-pcrtl-text') || local.getAttribute('data-pcrtl-flow')) === 'rtl';
+      if (!settings.numbers || !isRtl || parent.closest(EXCLUDE + ',' + NO_NUMBERS) || (!settings.tables && parent.closest(TABLE))) {
+        restoreNumber(node);
+        continue;
+      }
+      if (numberChanges.has(node)) continue;
+      const original = node.data;
+      if (!/[0-9۰-۹٠-٩(\[]/u.test(original)) continue;
+      const rendered = pcrtlIsolateNumbers(original);
+      if (rendered === original) continue;
+      numberChanges.set(node, { original, rendered });
+      node.data = rendered;
+    }
+  }
+  // The user's normal text-selection copy must not contain OUR invisible
+  // boundaries. Keep rich HTML and the original digit/letter sequence.
+  document.addEventListener('copy', event => {
+    const selection = document.getSelection();
+    if (!event.clipboardData || !selection || selection.isCollapsed) return;
+    const selected = selection.toString();
+    const clean = pcrtlStripMarkers(selected);
+    if (clean === selected) return;
+    let ours = false;
+    for (let i = 0; i < selection.rangeCount && !ours; i++) {
+      const range = selection.getRangeAt(i);
+      for (const node of numberChanges.keys()) {
+        if (node.isConnected && range.intersectsNode(node)) { ours = true; break; }
+      }
+    }
+    if (!ours) return;
+    const html = document.createElement('div');
+    for (let i = 0; i < selection.rangeCount; i++) html.append(selection.getRangeAt(i).cloneContents());
+    const walker = document.createTreeWalker(html, NodeFilter.SHOW_TEXT);
+    let node;
+    while ((node = walker.nextNode())) node.data = pcrtlStripMarkers(node.data);
+    event.clipboardData.setData('text/plain', clean);
+    event.clipboardData.setData('text/html', html.innerHTML);
+    event.preventDefault();
+  }, true);
+  function scanPrompt(el) {
+    if (!el.isConnected || !el.matches(PROMPT)) { clearTree(el); activePrompts.delete(el); return; }
+    const val = el.matches('textarea,input') ? el.value : el.textContent;
+    // An empty editor preserves its native direction. The cursor is never moved.
+    setAttr(el, 'data-pcrtl-prompt', settings.mode !== 'off' && settings.prompt ? direction(val) : null);
+    if (!el.matches('textarea,input')) {
+      for (const paragraph of el.querySelectorAll('p')) {
+        setAttr(paragraph, 'data-pcrtl-prompt', settings.mode !== 'off' && settings.prompt ? direction(paragraph.textContent) : null);
+      }
+    }
+    activePrompts.add(el);
+  }
+  function flush() {
+    frame = 0;
+    if (!ready || settings.mode === 'off') { dirty.clear(); dirtyPrompts.clear(); return; }
+    for (const el of activeRoots) if (!el.isConnected || !isCandidate(el)) { clearTree(el); activeRoots.delete(el); }
+    for (const el of activePrompts) if (!el.isConnected || !el.matches(PROMPT)) { clearTree(el); activePrompts.delete(el); }
+    for (const node of numberChanges.keys()) if (!node.isConnected) restoreNumber(node);
+    for (const root of dirty) scan(root);
+    for (const el of dirtyPrompts) scanPrompt(el);
+    dirty.clear(); dirtyPrompts.clear();
+  }
+  function schedule() { if (ready && !frame) frame = requestAnimationFrame(flush); }
+  function queue(el) {
+    if (!el) return;
+    if (el.nodeType !== Node.ELEMENT_NODE) el = el.parentElement;
+    if (!el) return;
+    const root = rootFor(el);
+    if (root) dirty.add(root);
+    const prompt = el.closest(PROMPT);
+    if (prompt) dirtyPrompts.add(prompt);
+  }
+  function discover(el) {
+    if (el.nodeType !== Node.ELEMENT_NODE) return;
+    queue(el);
+    el.querySelectorAll(`${ROLE},${TURN},${PROSE},${PROMPT},${FALLBACK}`).forEach(queue);
+  }
+  function refresh() {
+    if (!document.documentElement) return;
+    for (const node of numberChanges.keys()) restoreNumber(node);
+    document.querySelectorAll(MARKED).forEach(clearMarks);
+    activeRoots.clear(); activePrompts.clear(); dirty.clear(); dirtyPrompts.clear();
+    if (settings.mode !== 'off') { discover(document.documentElement); schedule(); }
+  }
+  const observer = new MutationObserver(records => {
+    if (settings.mode === 'off') return;
+    for (const record of records) {
+      if (record.type === 'characterData' && numberChanges.get(record.target)?.rendered === record.target.data) continue;
+      queue(record.target);
+      if (record.type === 'childList') for (const node of record.addedNodes) discover(node);
+    }
+    schedule();
+  });
+  function onInput(event) { queue(event.target); schedule(); }
+  observer.observe(document.documentElement, {
+    subtree: true, childList: true, characterData: true, attributes: true,
+    attributeFilter: ['data-message-author-role', 'data-testid', 'data-turn-id', 'data-message-id', 'data-turn', 'dir', 'role', 'contenteditable']
+  });
+  document.addEventListener('input', onInput, true);
+  document.addEventListener('compositionend', onInput, true);
+  // React navigation and streaming are observed; no timers or polling needed.
+  browser.storage.onChanged.addListener((changes, area) => {
+    if (area !== 'local' || !changes.pcrtlSettings) return;
+    settings = pcrtlSettings(changes.pcrtlSettings.newValue);
+    ready = true;
+    refresh();
+  });
+  browser.storage.local.get('pcrtlSettings').then(data => {
+    if (!ready) settings = pcrtlSettings(data.pcrtlSettings);
+    ready = true; refresh();
+  }).catch(() => { ready = true; refresh(); });
+})();
