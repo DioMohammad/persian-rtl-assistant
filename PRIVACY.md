@@ -11,6 +11,8 @@ Persian RTL Assistant formats Persian and mixed-direction text on supported webs
 - Only formatting preferences are persisted in `browser.storage.local`.
 - On a user-initiated text-selection copy event, the extension removes its own inserted invisible directional formatting marks from the copied text; it does not transmit clipboard content.
 
+The Persian Vazirmatn and Latin Inter fonts are bundled with the extension; they are not requested from a remote font service.
+
 ## Permissions and scope
 
 The `storage` permission is necessary to remember preferences. The content script is limited to `https://chatgpt.com/*` and `https://chat.openai.com/*`. The extension neither authenticates users nor accesses their account credentials.

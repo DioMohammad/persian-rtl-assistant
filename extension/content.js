@@ -18,7 +18,11 @@
   const EXCLUDE = 'pre, code, kbd, samp, .katex, .katex-display, math, mjx-container, [data-math], svg, canvas, button, input, select, textarea, [role="button"], [role="menu"], [role="toolbar"], [role="dialog"], nav, aside, [role="navigation"], [role="menuitem"], [role="tab"], [role="tablist"], [role="tooltip"], [data-testid*="citation"], [data-citation], [contenteditable="true"], script, style, iframe, [hidden], [aria-hidden="true"]';
   const BLOCKS = `${FALLBACK},summary,${INLINE}`;
   const ANY_BLOCK = 'p,h1,h2,h3,h4,h5,h6,li,blockquote,ul,ol,table,td,th,dt,dd,figcaption,summary,div,section,article,pre,footer,header,nav,form';
-  const ATTRS = ['data-pcrtl-text', 'data-pcrtl-flow', 'data-pcrtl-inline', 'data-pcrtl-prompt', 'data-pcrtl-scope', 'data-pcrtl-table', 'data-pcrtl-cell', 'data-pcrtl-row'];
+  const FONT_MARK = 'data-pcrtl-font';
+  const FONT_KEEP = 'data-pcrtl-font-keep';
+  const FONT_VAR = '--pcrtl-original-font';
+  const FONT_INLINE = 'span,strong,b,em,i,a,small,u,s,del,ins,mark,sub,sup';
+  const ATTRS = [FONT_MARK, FONT_KEEP, 'data-pcrtl-text', 'data-pcrtl-flow', 'data-pcrtl-inline', 'data-pcrtl-prompt', 'data-pcrtl-scope', 'data-pcrtl-table', 'data-pcrtl-cell', 'data-pcrtl-row'];
   const MARKED = ATTRS.map(a => `[${a}]`).join(',');
   let settings = PCRTL_DEFAULTS;
   let frame = 0;
@@ -28,13 +32,70 @@
   const activeRoots = new Set();
   const activePrompts = new Set();
   const numberChanges = new Map();
+  const savedFontVars = new Map();
 
   function setAttr(el, name, value) {
     if (value) {
       if (el.getAttribute(name) !== value) el.setAttribute(name, value);
     } else if (el.hasAttribute(name)) el.removeAttribute(name);
   }
-  function clearMarks(el) { for (const attr of ATTRS) el.removeAttribute(attr); }
+  function clearFont(el) {
+    el.removeAttribute(FONT_MARK);
+    el.removeAttribute(FONT_KEEP);
+    const saved = savedFontVars.get(el);
+    if (saved) {
+      if (saved.value) el.style.setProperty(FONT_VAR, saved.value, saved.priority);
+      else el.style.removeProperty(FONT_VAR);
+      if (!saved.hadStyle && !el.getAttribute('style')) el.removeAttribute('style');
+      savedFontVars.delete(el);
+    }
+  }
+  function clearMarks(el) { clearFont(el); for (const attr of ATTRS) el.removeAttribute(attr); }
+  // Apply typography only to ordinary conversation/editor text. Excluded
+  // descendants (inline code, math, citations, controls) keep their original
+  // computed font, even if they would otherwise inherit the surrounding font.
+  function applyFonts(root, targets) {
+    const boundaries = [];
+    for (const el of root.querySelectorAll(EXCLUDE)) {
+      let parent = el.parentElement;
+      while (parent && root.contains(parent)) {
+        if (targets.has(parent)) { boundaries.push(el); break; }
+        if (parent.matches(EXCLUDE)) break;
+        if (parent === root) break;
+        parent = parent.parentElement;
+      }
+    }
+    const previous = [root, ...root.querySelectorAll(`[${FONT_MARK}],[${FONT_KEEP}]`)]
+      .filter(el => el.hasAttribute(FONT_MARK) || el.hasAttribute(FONT_KEEP));
+    const boundarySet = new Set(boundaries);
+    // Streaming text changes don't require remeasuring stable font boundaries.
+    if (previous.length === targets.size + boundarySet.size &&
+        previous.every(el => (el.hasAttribute(FONT_MARK) && targets.has(el)) ||
+          (el.hasAttribute(FONT_KEEP) && boundarySet.has(el)))) return;
+    previous.forEach(clearFont);
+    // Read all original font values before applying any replacement styles.
+    const originals = [...boundarySet].map(el => [el, getComputedStyle(el).fontFamily]);
+    for (const [el, family] of originals) {
+      if (!family) continue;
+      savedFontVars.set(el, {
+        value: el.style.getPropertyValue(FONT_VAR),
+        priority: el.style.getPropertyPriority(FONT_VAR),
+        hadStyle: el.hasAttribute('style')
+      });
+      el.style.setProperty(FONT_VAR, family);
+      setAttr(el, FONT_KEEP, '1');
+    }
+    for (const el of targets) setAttr(el, FONT_MARK, '1');
+  }
+  function applyProseFonts(root) {
+    const targets = new Set();
+    for (const el of [root, ...root.querySelectorAll('[data-pcrtl-text],[data-pcrtl-inline],'+FONT_INLINE)]) {
+      if (el.closest(EXCLUDE)) continue;
+      if (el.hasAttribute('data-pcrtl-text') || el.hasAttribute('data-pcrtl-inline') ||
+          (el.matches(FONT_INLINE) && el.parentElement?.closest('[data-pcrtl-text]'))) targets.add(el);
+    }
+    applyFonts(root, targets);
+  }
   function clearTree(root) {
     for (const node of numberChanges.keys()) if (root.contains(node)) restoreNumber(node);
     clearMarks(root);
@@ -164,6 +225,7 @@
         setAttr(el, 'data-pcrtl-flow', null);
       }
     }
+    applyProseFonts(root);
     formatNumbers(root);
   }
   // Local display-only bidi boundaries are inserted in EXISTING text nodes:
@@ -235,6 +297,7 @@
         setAttr(paragraph, 'data-pcrtl-prompt', settings.mode !== 'off' ? direction(paragraph.textContent) : null);
       }
     }
+    applyFonts(el, settings.mode === 'off' ? new Set() : new Set([el]));
     activePrompts.add(el);
   }
   function flush() {
@@ -243,6 +306,7 @@
     for (const el of activeRoots) if (!el.isConnected || !isCandidate(el)) { clearTree(el); activeRoots.delete(el); }
     for (const el of activePrompts) if (!el.isConnected || !el.matches(PROMPT)) { clearTree(el); activePrompts.delete(el); }
     for (const node of numberChanges.keys()) if (!node.isConnected) restoreNumber(node);
+    for (const el of savedFontVars.keys()) if (!el.isConnected) clearFont(el);
     for (const root of dirty) scan(root);
     for (const el of dirtyPrompts) scanPrompt(el);
     dirty.clear(); dirtyPrompts.clear();
@@ -265,6 +329,7 @@
   function refresh() {
     if (!document.documentElement) return;
     for (const node of numberChanges.keys()) restoreNumber(node);
+    for (const el of savedFontVars.keys()) clearFont(el);
     document.querySelectorAll(MARKED).forEach(clearMarks);
     activeRoots.clear(); activePrompts.clear(); dirty.clear(); dirtyPrompts.clear();
     if (settings.mode !== 'off') { discover(document.documentElement); schedule(); }

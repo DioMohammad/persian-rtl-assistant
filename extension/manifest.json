@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Persian RTL Assistant",
-  "version": "1.0.5",
+  "version": "1.0.6",
   "description": "Independent Persian right-to-left text formatting for ChatGPT. Works locally without data transmission.",
   "permissions": [
     "storage"
@@ -45,6 +45,19 @@
         "content.css"
       ],
       "run_at": "document_idle"
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "fonts/Vazirmatn-Variable.woff2",
+        "fonts/InterVariable.woff2",
+        "fonts/InterVariable-Italic.woff2"
+      ],
+      "matches": [
+        "https://chatgpt.com/*",
+        "https://chat.openai.com/*"
+      ]
     }
   ]
 }
