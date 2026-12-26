@@ -67,7 +67,7 @@ The ZIP will be written to `dist/`. The build script copies the extension files 
 ```text
 extension/          Firefox WebExtension source and icons
 scripts/build.py    Package the extension
-tests/             Unit and optional Unicode bidi tests
+tests/              Unit and optional Unicode bidi tests
 README.md           English documentation
 README.fa.md        Persian documentation
 PRIVACY.md          Privacy policy
