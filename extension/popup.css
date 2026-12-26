@@ -1,12 +1,39 @@
+/* Bundled, OFL-licensed web fonts. Arabic-script glyphs use Vazirmatn;
+   Latin text and Western digits use Inter, including within the same line. */
+@font-face {
+  font-family: "PCRTL Persian";
+  src: url("fonts/Vazirmatn-Variable.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  unicode-range: U+0600-06FF, U+0750-077F, U+0870-089F, U+08A0-08FF, U+FB50-FDFF, U+FE70-FEFF;
+}
+@font-face {
+  font-family: "PCRTL Latin";
+  src: url("fonts/InterVariable.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: "PCRTL Latin";
+  src: url("fonts/InterVariable-Italic.woff2") format("woff2");
+  font-style: italic;
+  font-weight: 100 900;
+  font-display: swap;
+}
+
 :root { color-scheme: light dark; --bg:#f7f9f8; --panel:#fff; --text:#192c26; --muted:#60756b; --border:#dce7e1; --accent:#087e68; --selected:#eaf7f0; }
 @media (prefers-color-scheme: dark) { :root { --bg:#151c19; --panel:#1e2823; --text:#edf5ee; --muted:#9bb3a5; --border:#35483d; --accent:#69d7ad; --selected:#253c30; } }
 * { box-sizing:border-box; }
-body { margin:0; width:310px; background:var(--bg); color:var(--text); font:14px/1.65 Tahoma, 'Segoe UI', sans-serif; }
+input, button, select, textarea { font:inherit; }
+body { margin:0; width:310px; background:var(--bg); color:var(--text); font:14px/1.65 "PCRTL Persian", "PCRTL Latin", sans-serif; }
 main { padding:16px; }
 header { display:flex; align-items:center; gap:11px; margin-bottom:16px; }
-header img { border-radius:11px; }
+header img { border-radius:11px; flex:none; }
+header > div { min-width:0; flex:1; }
 h1 { margin:0; font-size:17px; line-height:1.55; }
-.version { color:var(--muted); font:11px/1.5 system-ui,sans-serif; margin:1px 0; text-align:right; }
+.version { color:var(--muted); font:11px/1.5 "PCRTL Latin", sans-serif; margin:1px 0; text-align:right; }
 fieldset { margin:0; padding:0; border:0; min-width:0; }
 legend { padding:0; margin-bottom:7px; color:var(--muted); font-size:12px; font-weight:bold; }
 .option { display:flex; align-items:center; gap:10px; padding:9px 10px; margin-bottom:6px; background:var(--panel); border:1px solid var(--border); border-radius:10px; cursor:pointer; }

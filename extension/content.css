@@ -22,10 +22,19 @@
   font-weight: 100 900;
   font-display: swap;
 }
-:root [data-pcrtl-font="1"] {
+/* Smart mode uses the same font pair throughout the site, including
+   menus, dialog labels, conversation titles and the message composer.
+   Protected content retains its original font; no layout or bidi rule
+   is applied to the interface by this typography switch. */
+:root[data-pcrtl-ui-font="1"] body,
+:root[data-pcrtl-ui-font="1"] body :not(:where(
+  [data-pcrtl-font-keep], [data-pcrtl-font-keep] *,
+  :is(pre,code,kbd,samp,tt,.katex,.katex-display,math,mjx-container,[data-math],.MathJax,.MathJax_Display,.monaco-editor,.cm-editor,.CodeMirror,svg,canvas,iframe,[role="img"],[data-icon],.fa,.fas,.far,.fab,[class^="fa-"],[class*=" fa-"],[class*="material-icons"],[class*="material-symbols"],[class*="icon-font"]),
+  :is(pre,code,kbd,samp,tt,.katex,.katex-display,math,mjx-container,[data-math],.MathJax,.MathJax_Display,.monaco-editor,.cm-editor,.CodeMirror,svg,canvas,iframe,[role="img"],[data-icon],.fa,.fas,.far,.fab,[class^="fa-"],[class*=" fa-"],[class*="material-icons"],[class*="material-symbols"],[class*="icon-font"]) *
+)) {
   font-family: "PCRTL Persian", "PCRTL Latin", sans-serif !important;
 }
-:root [data-pcrtl-font-keep="1"] {
+:root[data-pcrtl-ui-font="1"] [data-pcrtl-font-keep="1"] {
   font-family: var(--pcrtl-original-font) !important;
 }
 
