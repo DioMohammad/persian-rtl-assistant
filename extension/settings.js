@@ -1,13 +1,8 @@
 /* Shared settings. No network access or external dependencies. */
-const PCRTL_DEFAULTS = Object.freeze({ mode: 'auto', prompt: true, tables: true, numbers: true });
+const PCRTL_DEFAULTS = Object.freeze({ mode: 'auto' });
 function pcrtlSettings(value = {}) {
-  if (!value || typeof value !== 'object') value = {};
-  return {
-    mode: ['auto', 'rtl', 'off'].includes(value.mode) ? value.mode : PCRTL_DEFAULTS.mode,
-    prompt: typeof value.prompt === 'boolean' ? value.prompt : PCRTL_DEFAULTS.prompt,
-    tables: typeof value.tables === 'boolean' ? value.tables : PCRTL_DEFAULTS.tables,
-    numbers: typeof value.numbers === 'boolean' ? value.numbers : PCRTL_DEFAULTS.numbers
-  };
+  // Migrate old settings: the smart mode always enables every correction.
+  return { mode: value && value.mode === 'off' ? 'off' : 'auto' };
 }
 
 /* Direction is computed from letters, not punctuation, Arabic digits or math.
@@ -22,19 +17,23 @@ function pcrtlDirection(text, mode = 'auto') {
     else { ltr++; if (!first) first = 'ltr'; }
   }
   if (!first || mode === 'off') return null;
-  if (mode === 'rtl') return 'rtl';
   return first === 'rtl' || (rtl >= 2 && rtl / (rtl + ltr) >= .16) ? 'rtl' : 'ltr';
 }
 
 
-/* A table's reading direction is chosen from its headers, not Latin cell values. */
-function pcrtlTableDirection(headers, body, mode = 'auto') {
+/* The first descriptive column and row labels are stronger language cues
+ * than a majority of short English technical column names or values. */
+function pcrtlTableDirection(headers, body, mode = 'auto', rowLabels = []) {
   if (mode === 'off') return null;
-  if (mode === 'rtl') return 'rtl';
   const dirs = headers.map(t => pcrtlDirection(t, 'auto')).filter(Boolean);
-  if (!dirs.length) return pcrtlDirection(body, 'auto');
-  const rtl = dirs.filter(d => d === 'rtl').length;
-  return rtl > dirs.length / 2 || (rtl === dirs.length / 2 && dirs[0] === 'rtl') ? 'rtl' : 'ltr';
+  const labels = rowLabels.map(t => pcrtlDirection(t, 'auto')).filter(Boolean);
+  if (dirs[0] === 'rtl') return 'rtl';
+  if (dirs.filter(d => d === 'rtl').length > dirs.length / 2) return 'rtl';
+  if (labels.filter(d => d === 'rtl').length > labels.length / 2) return 'rtl';
+  // Preserve ordinary English tables; fall back to the body for a table
+  // without any readable header or first-column labels.
+  if (dirs.length || labels.length) return 'ltr';
+  return pcrtlDirection(body, 'auto');
 }
 
 /* LRI/PDI boundaries keep a signed quantity, its units, or a Latin/numeric

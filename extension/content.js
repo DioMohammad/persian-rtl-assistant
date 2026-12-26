@@ -8,7 +8,7 @@
   const TABLE = 'table,[role="table"],[role="grid"]';
   const ROW = 'tr,[role="row"]';
   const CELL = 'td,th,[role="cell"],[role="gridcell"],[role="columnheader"],[role="rowheader"]';
-  const HEADER = 'thead th,th,[role="columnheader"]';
+  const HEADER = 'thead th,th[scope="col"],th[scope="colgroup"],[role="columnheader"]';
   const SEMANTIC = `p,h1,h2,h3,h4,h5,h6,li,blockquote,ul,ol,${TABLE},${CELL},dt,dd,figcaption`;
   const NO_NUMBERS = 'a, [role="link"], [data-pcrtl-no-numbers]';
   const INLINE = 'div,section,span,strong,b,em,i,a,small,u,s,del,ins,mark,sub,sup';
@@ -110,12 +110,21 @@
     setAttr(root, 'data-pcrtl-scope', '1');
     const candidates = [root, ...root.querySelectorAll(`${BLOCKS},${ROW}`)];
     for (const el of candidates) {
-      if (el.closest(EXCLUDE) || (!settings.tables && el.closest(TABLE))) {
+      if (el.closest(EXCLUDE)) {
         for (const attr of ['data-pcrtl-text','data-pcrtl-flow','data-pcrtl-inline','data-pcrtl-table','data-pcrtl-cell','data-pcrtl-row']) setAttr(el, attr, null); continue;
       }
       if (el.matches(TABLE)) {
-        const headers = [...el.querySelectorAll(HEADER)].filter(h => h.closest(TABLE) === el).map(visibleText);
-        const flow = pcrtlTableDirection(headers, visibleText(el), settings.mode);
+        const rows = [...el.querySelectorAll(ROW)].filter(row => row.closest(TABLE) === el);
+        const rowCells = row => [...row.querySelectorAll(CELL)].filter(cell => cell.closest(TABLE) === el && cell.closest(ROW) === row);
+        let headerCells = [...el.querySelectorAll(HEADER)].filter(h => h.closest(TABLE) === el);
+        // A common Markdown table has only th elements in its first row and
+        // does not explicitly declare scope or a thead.
+        if (!headerCells.length && rows.length) {
+          headerCells = rowCells(rows[0]).filter(cell => cell.matches('th:not([scope="row"]),[role="columnheader"]'));
+        }
+        const headerRows = new Set(headerCells.map(cell => cell.closest(ROW)).filter(Boolean));
+        const labels = rows.filter(row => !headerRows.has(row)).map(row => rowCells(row)[0]).filter(Boolean).map(visibleText);
+        const flow = pcrtlTableDirection(headerCells.map(visibleText), visibleText(el), settings.mode, labels);
         setAttr(el, 'data-pcrtl-table', flow);
         setAttr(el, 'data-pcrtl-flow', flow);
         setAttr(el, 'data-pcrtl-text', null);
@@ -178,7 +187,7 @@
       }
       const local = parent?.closest('[data-pcrtl-text], [data-pcrtl-flow]');
       const isRtl = local && (local.getAttribute('data-pcrtl-text') || local.getAttribute('data-pcrtl-flow')) === 'rtl';
-      if (!settings.numbers || !isRtl || parent.closest(EXCLUDE + ',' + NO_NUMBERS) || (!settings.tables && parent.closest(TABLE))) {
+      if (!isRtl || parent.closest(EXCLUDE + ',' + NO_NUMBERS)) {
         restoreNumber(node);
         continue;
       }
@@ -220,10 +229,10 @@
     if (!el.isConnected || !el.matches(PROMPT)) { clearTree(el); activePrompts.delete(el); return; }
     const val = el.matches('textarea,input') ? el.value : el.textContent;
     // An empty editor preserves its native direction. The cursor is never moved.
-    setAttr(el, 'data-pcrtl-prompt', settings.mode !== 'off' && settings.prompt ? direction(val) : null);
+    setAttr(el, 'data-pcrtl-prompt', settings.mode !== 'off' ? direction(val) : null);
     if (!el.matches('textarea,input')) {
       for (const paragraph of el.querySelectorAll('p')) {
-        setAttr(paragraph, 'data-pcrtl-prompt', settings.mode !== 'off' && settings.prompt ? direction(paragraph.textContent) : null);
+        setAttr(paragraph, 'data-pcrtl-prompt', settings.mode !== 'off' ? direction(paragraph.textContent) : null);
       }
     }
     activePrompts.add(el);

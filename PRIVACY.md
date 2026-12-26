@@ -19,4 +19,6 @@ Users can turn formatting off from the popup and uninstall the extension through
 
 ## Contact
 
+The popup includes optional links to the developer’s GitHub profile and Telegram channel. They open external websites only when selected by the user; those websites have their own privacy policies. No conversation data or extension settings are included in these links.
+
 For questions about this extension, open a GitHub issue. Do not post private conversation content, account details, or other sensitive information in public issues.

@@ -1,6 +1,6 @@
 # Persian RTL Assistant
 
-**Version 1.0.3** · Firefox Desktop 140+ · [MIT License](LICENSE)
+**Version 1.0.5** · Firefox Desktop 140+ · [MIT License](LICENSE)
 
 ![Persian RTL Assistant icon](extension/icons/icon-96.png)
 
@@ -12,11 +12,11 @@ A free Firefox extension that makes Persian and mixed Persian–English conversa
 
 - **Smart direction detection:** Persian text is right-to-left, while English paragraphs remain left-to-right.
 - **Mixed text:** correctly handles Persian sentences that begin with an English word, including inline bold text.
-- **Persian tables:** columns follow the table language, with right-aligned cell content and independently readable English values.
+- **Persian tables:** columns follow the table language, with right-aligned cell content and independently readable English values, even when most column headings are English.
 - **Numbers and units:** keeps quantities such as `15,234 kg`, `1,694 m/s`, and `−25°C` in their intended order.
 - **Code and mathematics:** code blocks, inline code and mathematical expressions retain their left-to-right formatting.
-- **Message composer:** optional right-to-left alignment while typing.
-- **Persian settings panel:** smart, always RTL, and off modes, with separate table, numeric and composer settings.
+- **Message composer:** automatic right-to-left alignment while typing in smart mode.
+- **Persian settings panel:** just two modes: smart (all corrections enabled) and off.
 
 ## Install
 
@@ -44,6 +44,7 @@ Run the dependency-free JavaScript unit tests with Node.js:
 
 ```bash
 node tests/unit.cjs
+node tests/popup.cjs
 ```
 
 For an optional rendering-order check using the system FriBidi library, run the following with Python 3 and Node.js installed:
@@ -60,7 +61,7 @@ Create an unsigned extension ZIP (Python 3 required):
 python scripts/build.py
 ```
 
-The ZIP will be written to `dist/`. The build script copies the extension files unchanged and includes the MIT license. This is equivalent extension source, not a byte-for-byte copy of the previously submitted ZIP; it remains unsigned.
+The ZIP will be written to `dist/`. The build script copies the extension files unchanged and includes the MIT license. The resulting ZIP is unsigned; Firefox Add-ons publication and signing are separate steps.
 
 ## Project structure
 
@@ -88,3 +89,5 @@ Bug reports and contributions are welcome. For display issues, include your Fire
 MIT. See [LICENSE](LICENSE).
 
 Persian RTL Assistant is an independently developed extension. It is not affiliated with or endorsed by OpenAI or Mozilla.
+
+Developer: [GitHub](https://github.com/DioMohammad) · [Telegram](https://t.me/kavosh_gar).

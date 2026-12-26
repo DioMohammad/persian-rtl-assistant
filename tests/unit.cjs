@@ -10,7 +10,7 @@ const modes = [
  ['English paragraph','auto','ltr'], ['100 kg','auto','ltr'], ['مرحله ۱۰','auto','rtl'],
  ['۱۲۳۴۵','auto',null], ['1234','auto',null], ['...','auto',null], ['','auto',null], ['🚀','auto',null],
  ['שלום','auto','rtl'], ['مرحبا','auto','rtl'], ['A long English paragraph with a brief reference to فارسی.','auto','ltr'],
- ['English paragraph','rtl','rtl'], ['سلام','off',null], ['English','off',null], ['あいうえお','auto','ltr'],
+ ['English paragraph','auto','ltr'], ['سلام','off',null], ['English','off',null], ['あいうえお','auto','ltr'],
  ['T = 100 N','auto','ltr'], ['(Python) این زبان کاربردی است','auto','rtl'], ['👨‍🚀 سلام','auto','rtl'],
  ['SpaceX موفق شد هر دو مرحله Starship را در یک مأموریت مداری بازیابی کند.','auto','rtl'],
  ['Rocket Lab رسماً شرکت Iridium را خرید و وارد بازار مخابرات شد.','auto','rtl'],
@@ -19,9 +19,12 @@ const modes = [
 ];
 for(const [text,mode,expected] of modes) assert.equal(dir(text,mode),expected,`${text} ${mode}`);
 const normal = (obj) => JSON.parse(JSON.stringify(ctx.pcrtlSettings(obj)));
-assert.deepEqual(normal(undefined),{mode:'auto',prompt:true,tables:true,numbers:true});
-assert.deepEqual(normal({mode:'off',prompt:false,tables:false,numbers:false}),{mode:'off',prompt:false,tables:false,numbers:false});
-assert.deepEqual(normal({mode:'bad',prompt:'yes',tables:0}),{mode:'auto',prompt:true,tables:true,numbers:true});
+assert.deepEqual(normal(undefined),{mode:'auto'});
+assert.deepEqual(normal({mode:'off',prompt:false,tables:false,numbers:false}),{mode:'off'});
+assert.deepEqual(normal({mode:'bad',prompt:'yes',tables:0}),{mode:'auto'});
+assert.deepEqual(normal({mode:'rtl',prompt:false,tables:false,numbers:false}),{mode:'auto'});
+assert.deepEqual(normal({mode:'auto',prompt:false,tables:false,numbers:false}),{mode:'auto'});
+assert.deepEqual(normal(null),{mode:'auto'});
 const m = JSON.parse(fs.readFileSync('extension/manifest.json'));
 assert.equal(m.manifest_version,3);
 assert.deepEqual(m.permissions,['storage']);
@@ -33,10 +36,26 @@ const tableCases = [
  [['شرکت','Country'],'data','auto','rtl'],
  [['Company','کشور'],'داده','auto','ltr'],
  [[], 'نام جرم سرعت','auto','rtl'],
- [['Company'], 'data','rtl','rtl'],
+ [['Company'], 'data','auto','ltr'],
  [['شرکت'], 'داده','off',null]
 ];
 for(const [headers,body,mode,expected] of tableCases) assert.equal(ctx.pcrtlTableDirection(headers,body,mode),expected);
+const mixedTableCases = [
+  // Regression: Persian first header and descriptive Persian rows; two English headings.
+  [['قابلیت','Engineering Build','User Build'], 'قابلیت Engineering Build User Build فعال و غیرفعال کردن روی زمین تغییر وضعیت حین پرواز جلوگیری از تداخل جویستیک فیزیکی', ['فعال و غیرفعال کردن روی زمین','تغییر وضعیت حین پرواز','جلوگیری از تداخل جویستیک فیزیکی','حفاظت‌های ارتباطی و Failsafe','حفظ ظاهر فعلی'], 'rtl'],
+  [['قابلیت','Engineering Build','User Build','Version'], 'mixed', [], 'rtl'],
+  [['Feature','Engineering Build','User Build'], 'Feature Engineering Build User Build', ['فعال‌سازی','حفظ وضعیت','حفاظت'], 'rtl'],
+  [['Feature','Engineering Build','User Build'], 'Feature Engineering Build User Build', ['Enable controls','Preserve state','Failsafe'], 'ltr'],
+  [['Name','Company','Country'], 'English values and a Persian country', ['Falcon 9','Electron','Ariane 6'], 'ltr'],
+  [['Feature','حالت مهندسی','حالت کاربر'], 'mixed', ['Enable','Disable'], 'rtl'],
+  [[], 'mixed', ['قابلیت','محاسبه زمان'], 'rtl'],
+  [[], 'mixed', ['Falcon 9','Electron'], 'ltr'],
+  [['قابلیت','Engineering Build','User Build'], 'mixed', [], 'rtl'],
+  [['','قابلیت','Engineering Build'], 'mixed', [], 'rtl']
+];
+for(const [headers,body,labels,expected] of mixedTableCases) assert.equal(ctx.pcrtlTableDirection(headers,body,'auto',labels),expected,JSON.stringify(headers));
+assert.equal(ctx.pcrtlTableDirection(['قابلیت','English'],'mixed','off',['فارسی']),null);
+assert.equal(ctx.pcrtlTableDirection(['Feature'],'English','auto',['English']),'ltr');
 const quantities = [
  ['جرم فضاپیما: 15,234 kg','15,234 kg'],
  ['سرعت اولیه: 1,694 m/s','1,694 m/s'],
@@ -65,4 +84,4 @@ assert.equal(ctx.pcrtlIsolateNumbers('متن \u206610 kg\u2069'),'متن \u20661
 const css=fs.readFileSync('extension/content.css','utf8');
 assert.match(css,/\[data-pcrtl-cell="rtl"\][^{}]*\{\s*text-align: right !important/);
 assert.match(css,/\[data-pcrtl-cell="ltr"\][^{}]*\{\s*text-align: left !important/);
-console.log(`PASS: ${modes.length} direction cases, ${tableCases.length} table direction cases, ${quantities.length} numeric grouping & restoration cases, settings, manifest and CSS.`);
+console.log(`PASS: ${modes.length} direction cases, ${tableCases.length + mixedTableCases.length + 2} table direction cases, ${quantities.length} numeric grouping & restoration cases, settings, manifest and CSS.`);

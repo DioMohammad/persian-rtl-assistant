@@ -10,25 +10,22 @@
   <main>
     <header>
       <img src="icons/icon-48.png" alt="" width="40" height="40">
-      <div><h1>دستیار راست‌چین فارسی</h1><p class="version" dir="ltr">Persian RTL Assistant · 1.0.3</p></div>
+      <div><h1>دستیار راست‌چین فارسی</h1><p class="version" dir="ltr">Persian RTL Assistant · 1.0.5</p></div>
     </header>
     <fieldset>
       <legend>حالت نمایش گفتگو</legend>
-      <label class="option"><input type="radio" name="mode" value="auto"><span><strong>هوشمند</strong><small>فارسی راست‌چین، انگلیسی چپ‌چین</small></span></label>
-      <label class="option"><input type="radio" name="mode" value="rtl"><span><strong>همیشه راست‌چین</strong><small>تمام متن گفتگو، بجز کد و فرمول</small></span></label>
+      <label class="option"><input type="radio" name="mode" value="auto"><span><strong>هوشمند</strong><small>تشخیص خودکار جهت متن، جدول و اعداد</small></span></label>
       <label class="option"><input type="radio" name="mode" value="off"><span><strong>خاموش</strong><small>بازگشت به حالت اصلی سایت</small></span></label>
     </fieldset>
-    <section class="switches" aria-label="تنظیمات دیگر">
-      <label><span>راست‌چین کادر نوشتن پیام</span><input type="checkbox" id="prompt" role="switch"></label>
-      <label><span>تنظیم جهت جدول‌ها</span><input type="checkbox" id="tables" role="switch"></label>
-      <label><span>اصلاح ترتیب عدد و واحد</span><input type="checkbox" id="numbers" role="switch"></label>
-    </section>
-    <div class="preview" id="preview" aria-label="پیش‌نمایش">
-      <p class="preview-fa">برای اجرای Python از دستور زیر استفاده کنید:</p>
-      <pre><code>print("Hello, world!")</code></pre>
-      <p class="preview-en">Code stays left-to-right.</p>
-    </div>
-    <footer><span id="status" role="status">در حال بارگذاری…</span><span class="private">پردازش محلی • افزونه مستقل</span></footer>
+    <footer>
+      <span id="status" role="status" aria-live="polite">در حال بارگذاری…</span>
+      <span>پردازش محلی • افزونه مستقل</span>
+      <span>توسعه‌دهنده: <bdi dir="ltr">DioMohammad</bdi></span>
+      <nav class="social-links" aria-label="پیوندهای توسعه‌دهنده">
+        <a href="https://github.com/DioMohammad" target="_blank" rel="noopener noreferrer"><svg class="social-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M12 .3a12 12 0 0 0-3.79 23.39c.6.11.82-.26.82-.58v-2.23c-3.34.73-4.04-1.42-4.04-1.42-.55-1.39-1.33-1.76-1.33-1.76-1.09-.74.08-.72.08-.72 1.21.09 1.84 1.24 1.84 1.24 1.07 1.83 2.81 1.3 3.49.99.11-.78.42-1.3.76-1.6-2.67-.3-5.47-1.33-5.47-5.93 0-1.31.47-2.38 1.24-3.22-.12-.3-.54-1.52.12-3.17 0 0 1.01-.32 3.3 1.23a11.5 11.5 0 0 1 6 0c2.29-1.55 3.3-1.23 3.3-1.23.66 1.65.24 2.87.12 3.17.77.84 1.24 1.91 1.24 3.22 0 4.61-2.81 5.63-5.49 5.93.43.37.82 1.1.82 2.22v3.28c0 .32.22.69.83.57A12 12 0 0 0 12 .3Z"/></svg><span>گیت‌هاب</span></a>
+        <a href="https://t.me/kavosh_gar" target="_blank" rel="noopener noreferrer"><svg class="social-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="11.7" fill="#229ED9"/><path fill="#fff" d="M5.2 11.5 18.5 6.4c.6-.23 1.05.2.9.9l-2.2 10.4c-.15.73-.59.91-1.2.46l-3.35-2.47-1.62 1.56c-.18.18-.33.33-.67.33l.24-3.42 6.23-5.63c.27-.24-.06-.38-.42-.14l-7.7 4.85-3.32-1.04c-.72-.22-.74-.71.81-1.3Z"/></svg><span>کانال تلگرام</span></a>
+      </nav>
+    </footer>
   </main>
   <script src="settings.js"></script>
   <script src="popup.js"></script>
