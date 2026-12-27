@@ -2,6 +2,8 @@
 
 افزونه‌ای رایگان برای نمایش صحیح متن‌های فارسی و ترکیبی فارسی‌ـ‌انگلیسی، جدول‌ها و اعداد در ChatGPT.
 
+![مقایسه قبل و بعد از فعال‌سازی Persian RTL Assistant](docs/images/01_Before_After.webp)
+
 **قابلیت‌ها:**
 
 - تشخیص هوشمند متن فارسی و انگلیسی و حفظ جهت درست در نوشته‌های مختلط.
@@ -29,6 +31,18 @@ A free Firefox extension for correct Persian RTL text, mixed-language conversati
 - Local processing and offline fonts, with no conversation data transmitted.
 
 **Firefox Add-ons:** Open the [store page](https://addons.mozilla.org/en-US/firefox/addon/persian-rtl-assistant/), click **Add to Firefox**, and refresh ChatGPT.
+
+---
+
+### نمایش قابلیت‌ها | Feature Demonstrations
+
+این تصاویر نمونه‌های نمایشی قابلیت‌های نسخه 1.0.7 هستند. / These illustrations demonstrate the features of version 1.0.7 using sample content.
+
+![Persian and English mixed-language formatting](docs/images/02_Mixed_Language.webp)
+
+![Table alignment, numbers, equations, and code](docs/images/03_Tables_And_Code.webp)
+
+![Persian settings in light and dark themes](docs/images/04_Settings.webp)
 
 ---
 
