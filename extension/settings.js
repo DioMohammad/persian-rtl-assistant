@@ -21,6 +21,41 @@ function pcrtlDirection(text, mode = 'auto') {
 }
 
 
+/* An RTL table supplies the context for a mixed-language cell. Even a
+ * single Persian conjunction (e.g. NumPy و Pandas) makes the reading
+ * order RTL. Pure Latin identifiers and numeric values remain LTR.
+ * Outside tables the existing paragraph heuristic is unchanged. */
+// Numeric sequences with an explicit arrow differ from an isolated value.
+// In a Persian table, "first ← second" is meant to be read right-to-left.
+// Preserve the actual arrow and render each magnitude as an LTR isolate.
+// Restrict the rule to numeric sequences; do not reinterpret prose,
+// code-like expressions, or bidirectional/mixed arrow chains.
+function pcrtlTableArrowDirection(text, tableFlow) {
+  if (tableFlow !== 'rtl') return null;
+  const plain = pcrtlStripMarkers(text).trim();
+  const parts = plain.split(/([←⟵⇐⬅→⟶⇒➡]\uFE0F?)/u);
+  if (parts.length < 3) return null;
+  const quantities = parts.filter((_, i) => i % 2 === 0);
+  const arrows = parts.filter((_, i) => i % 2 === 1);
+  // Start with a numerical value and allow signs, separators, percentages,
+  // optional currency or common short Latin measurement-unit suffixes.
+  const quantity = /^\s*[([]?\s*[$€£¥]?\s*[+\-−±]?\s*\p{Nd}+(?:[.,٬٫:/\-–−\u00a0\u202f\u2009]\p{Nd}+)*(?:[eE][+\-−]?\p{Nd}+)?(?:\s*(?:[%٪‰]|[°℃℉][CF]?|[A-Za-zµμΩ]+(?:[./·][A-Za-zµμΩ]+)*(?:[²³⁻¹⁰]+|\^[+\-−]?\p{Nd}+)?)|\s*[$€£¥])?\s*[)\]]?\s*$/u;
+  if (!quantities.every(value => quantity.test(value))) return null;
+  if (arrows.every(arrow => /^[←⟵⇐⬅]/u.test(arrow))) return 'rtl';
+  if (arrows.every(arrow => /^[→⟶⇒➡]/u.test(arrow))) return 'ltr';
+  return null;
+}
+
+function pcrtlTableCellDirection(text, tableFlow, mode = 'auto') {
+  if (mode === 'off') return null;
+  const arrowDirection = pcrtlTableArrowDirection(text, tableFlow);
+  if (arrowDirection) return arrowDirection;
+  if (tableFlow === 'rtl' && /[\p{Script=Arabic}\p{Script=Hebrew}]/u.test(text)) {
+    if ([...text].some(c => /\p{L}/u.test(c) && /[\p{Script=Arabic}\p{Script=Hebrew}]/u.test(c))) return 'rtl';
+  }
+  return pcrtlDirection(text, 'auto') || (/\p{N}/u.test(text) ? 'ltr' : tableFlow);
+}
+
 /* The first descriptive column and row labels are stronger language cues
  * than a majority of short English technical column names or values. */
 function pcrtlTableDirection(headers, body, mode = 'auto', rowLabels = []) {

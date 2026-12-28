@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Persian RTL Assistant",
-  "version": "1.0.7",
+  "version": "1.0.8",
   "description": "Independent Persian right-to-left text formatting for ChatGPT. Works locally without data transmission.",
   "permissions": [
     "storage"

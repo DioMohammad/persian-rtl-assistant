@@ -204,7 +204,7 @@
         const text = visibleText(el);
         // Cell alignment follows the whole table, but English and numeric data
         // retain their own LTR reading direction, even in forced RTL mode.
-        const local = pcrtlDirection(text, 'auto') || (/\p{N}/u.test(text) ? 'ltr' : flow);
+        const local = pcrtlTableCellDirection(text, flow, settings.mode);
         setAttr(el, 'data-pcrtl-cell', flow);
         setAttr(el, 'data-pcrtl-text', local);
         setAttr(el, 'data-pcrtl-flow', null);
@@ -223,7 +223,12 @@
         setAttr(el, 'data-pcrtl-text', el.matches('blockquote') && !el.querySelector(ANY_BLOCK) ? direction(visibleText(el)) : null);
       } else {
         const canStyle = el.matches('p,h1,h2,h3,h4,h5,h6,li,td,th,dt,dd,figcaption,summary') || ((el.matches(EXTRA_BLOCK) || el === root) && (el === root || /^(block|flow-root|list-item|inline-block)$/.test(getComputedStyle(el).display)) && isProseDiv(el));
-        setAttr(el, 'data-pcrtl-text', canStyle ? direction(visibleText(el), el.closest(CELL) ? 'auto' : settings.mode) : null);
+        const cell = el.closest(CELL);
+        const cellFlow = cell?.getAttribute('data-pcrtl-cell');
+        const text = canStyle ? visibleText(el) : '';
+        setAttr(el, 'data-pcrtl-text', canStyle
+          ? (cell && cellFlow ? pcrtlTableCellDirection(text, cellFlow, settings.mode) : direction(text))
+          : null);
         setAttr(el, 'data-pcrtl-flow', null);
       }
     }

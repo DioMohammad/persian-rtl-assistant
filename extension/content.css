@@ -104,3 +104,13 @@ table[data-pcrtl-flow] :is(th,td):not([data-pcrtl-text]) { text-align: start !im
 :root [data-pcrtl-cell="ltr"], :root [data-pcrtl-cell="ltr"] :is(p,div,span)[data-pcrtl-text] {
   text-align: left !important;
 }
+
+/* The reading direction of a cell may differ from its table's direction.
+   Site styles using logical inline padding would otherwise swap the
+   physical gutter when the cell switches between RTL and LTR. Keep
+   a consistent symmetric horizontal inset in marked Persian tables
+   only; vertical spacing and the original table layout are retained. */
+:root [data-pcrtl-cell="rtl"] {
+  padding-left: 0.75rem !important;
+  padding-right: 0.75rem !important;
+}
