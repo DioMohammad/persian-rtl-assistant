@@ -15,14 +15,16 @@
   const EXTRA_BLOCK = 'div,span,section,[dir="auto"],[dir="rtl"],[dir="ltr"]';
   const FALLBACK = `${SEMANTIC},${EXTRA_BLOCK}`;
   const PROMPT = '#prompt-textarea, textarea[data-testid="prompt-textarea"], [contenteditable="true"][data-testid="prompt-textarea"]';
-  const EXCLUDE = 'bdi, bdo, pre, code, kbd, samp, .katex, .katex-display, math, mjx-container, [data-math], svg, canvas, button, input, select, textarea, [role="button"], [role="menu"], [role="toolbar"], [role="dialog"], nav, aside, [role="navigation"], [role="menuitem"], [role="tab"], [role="tablist"], [role="tooltip"], [data-testid*="citation"], [data-citation], [contenteditable="true"], script, style, iframe, [hidden], [aria-hidden="true"]';
+  // The live transcript represents inline code as a span with this semantic
+  // attribute, rather than a <code> element. Both must stay native.
+  const EXCLUDE = 'bdi, bdo, pre, code, [data-markdown-copy="inline-code"], kbd, samp, .katex, .katex-display, math, mjx-container, [data-math], svg, canvas, button, input, select, textarea, [role="button"], [role="menu"], [role="toolbar"], [role="dialog"], nav, aside, [role="navigation"], [role="menuitem"], [role="tab"], [role="tablist"], [role="tooltip"], [data-testid*="citation"], [data-citation], [contenteditable="true"], script, style, iframe, [hidden], [aria-hidden="true"]';
   const BLOCKS = `${FALLBACK},summary,${INLINE}`;
   const ANY_BLOCK = 'p,h1,h2,h3,h4,h5,h6,li,blockquote,ul,ol,table,td,th,dt,dd,figcaption,summary,div,section,article,pre,footer,header,nav,form';
   // Typography is independent of the conversation's direction rules.
   const FONT_ROOT = 'data-pcrtl-ui-font';
   const FONT_KEEP = 'data-pcrtl-font-keep';
   const FONT_VAR = '--pcrtl-original-font';
-  const FONT_PROTECT = `pre,code,kbd,samp,tt,.katex,.katex-display,math,mjx-container,[data-math],.MathJax,.MathJax_Display,.monaco-editor,.cm-editor,.CodeMirror,svg,canvas,iframe,[role="img"],[data-icon],.fa,.fas,.far,.fab,[class^="fa-"],[class*=" fa-"],[class*="material-icons"],[class*="material-symbols"],[class*="icon-font"]`;
+  const FONT_PROTECT = `pre,code,[data-markdown-copy="inline-code"],kbd,samp,tt,.katex,.katex-display,math,mjx-container,[data-math],.MathJax,.MathJax_Display,.monaco-editor,.cm-editor,.CodeMirror,svg,canvas,iframe,[role="img"],[data-icon],.fa,.fas,.far,.fab,[class^="fa-"],[class*=" fa-"],[class*="material-icons"],[class*="material-symbols"],[class*="icon-font"]`;
   const ATTRS = ['data-pcrtl-font', 'data-pcrtl-text', 'data-pcrtl-flow', 'data-pcrtl-inline', 'data-pcrtl-prompt', 'data-pcrtl-scope', 'data-pcrtl-table', 'data-pcrtl-cell', 'data-pcrtl-row'];
   const MARKED = ATTRS.map(a => `[${a}]`).join(',');
   let settings = PCRTL_DEFAULTS;
@@ -367,6 +369,15 @@
     if (settings.mode === 'off') return;
     for (const record of records) {
       if (record.type === 'characterData' && numberChanges.get(record.target)?.rendered === record.target.data) continue;
+      // The streaming renderer can turn an existing span into inline code.
+      // Rescan its parent even though rootFor now excludes the code span,
+      // and refresh the font boundary on additions AND removals.
+      if (record.type === 'attributes' && record.attributeName === 'data-markdown-copy') {
+        fontsDirty = true;
+        queue(record.target.parentElement);
+        queue(record.target);
+        continue;
+      }
       if (record.type === 'attributes' && ['class','data-math','data-icon','role'].includes(record.attributeName)) {
         const el = record.target;
         if (el.matches(FONT_PROTECT) || el.hasAttribute(FONT_KEEP)) {
@@ -388,7 +399,7 @@
   function onInput(event) { queue(event.target); schedule(); }
   observer.observe(document.documentElement, {
     subtree: true, childList: true, characterData: true, attributes: true,
-    attributeFilter: ['data-message-author-role', 'data-testid', 'data-turn-id', 'data-message-id', 'data-turn', 'dir', 'role', 'contenteditable', 'class', 'data-math', 'data-icon']
+    attributeFilter: ['data-message-author-role', 'data-testid', 'data-turn-id', 'data-message-id', 'data-turn', 'dir', 'role', 'contenteditable', 'class', 'data-math', 'data-icon', 'data-markdown-copy']
   });
   document.addEventListener('input', onInput, true);
   document.addEventListener('compositionend', onInput, true);

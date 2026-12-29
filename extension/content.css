@@ -29,8 +29,8 @@
 :root[data-pcrtl-ui-font="1"] body,
 :root[data-pcrtl-ui-font="1"] body :not(:where(
   [data-pcrtl-font-keep], [data-pcrtl-font-keep] *,
-  :is(pre,code,kbd,samp,tt,.katex,.katex-display,math,mjx-container,[data-math],.MathJax,.MathJax_Display,.monaco-editor,.cm-editor,.CodeMirror,svg,canvas,iframe,[role="img"],[data-icon],.fa,.fas,.far,.fab,[class^="fa-"],[class*=" fa-"],[class*="material-icons"],[class*="material-symbols"],[class*="icon-font"]),
-  :is(pre,code,kbd,samp,tt,.katex,.katex-display,math,mjx-container,[data-math],.MathJax,.MathJax_Display,.monaco-editor,.cm-editor,.CodeMirror,svg,canvas,iframe,[role="img"],[data-icon],.fa,.fas,.far,.fab,[class^="fa-"],[class*=" fa-"],[class*="material-icons"],[class*="material-symbols"],[class*="icon-font"]) *
+  :is(pre,code,[data-markdown-copy="inline-code"],kbd,samp,tt,.katex,.katex-display,math,mjx-container,[data-math],.MathJax,.MathJax_Display,.monaco-editor,.cm-editor,.CodeMirror,svg,canvas,iframe,[role="img"],[data-icon],.fa,.fas,.far,.fab,[class^="fa-"],[class*=" fa-"],[class*="material-icons"],[class*="material-symbols"],[class*="icon-font"]),
+  :is(pre,code,[data-markdown-copy="inline-code"],kbd,samp,tt,.katex,.katex-display,math,mjx-container,[data-math],.MathJax,.MathJax_Display,.monaco-editor,.cm-editor,.CodeMirror,svg,canvas,iframe,[role="img"],[data-icon],.fa,.fas,.far,.fab,[class^="fa-"],[class*=" fa-"],[class*="material-icons"],[class*="material-symbols"],[class*="icon-font"]) *
 )) {
   font-family: "PCRTL Persian", "PCRTL Latin", sans-serif !important;
 }
@@ -82,8 +82,10 @@ blockquote[data-pcrtl-flow="rtl"] {
 table[data-pcrtl-flow] :is(th,td):not([data-pcrtl-text]) { text-align: start !important; }
 
 /* Inline emphasis/formatting must participate in the paragraph, not pick its
-   own direction based on its first strong character (e.g. SpaceX). */
-:root [data-pcrtl-inline="1"] {
+   own direction based on its first strong character (e.g. SpaceX).
+   A live-transcript code span is not ordinary inline emphasis; never
+   override its native direction, even before a rescan clears stale marks. */
+:root [data-pcrtl-inline="1"]:not(:where([data-markdown-copy="inline-code"], [data-markdown-copy="inline-code"] *)) {
   direction: inherit !important;
   unicode-bidi: normal !important;
   text-align: inherit !important;
