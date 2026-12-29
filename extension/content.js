@@ -15,7 +15,7 @@
   const EXTRA_BLOCK = 'div,span,section,[dir="auto"],[dir="rtl"],[dir="ltr"]';
   const FALLBACK = `${SEMANTIC},${EXTRA_BLOCK}`;
   const PROMPT = '#prompt-textarea, textarea[data-testid="prompt-textarea"], [contenteditable="true"][data-testid="prompt-textarea"]';
-  const EXCLUDE = 'pre, code, kbd, samp, .katex, .katex-display, math, mjx-container, [data-math], svg, canvas, button, input, select, textarea, [role="button"], [role="menu"], [role="toolbar"], [role="dialog"], nav, aside, [role="navigation"], [role="menuitem"], [role="tab"], [role="tablist"], [role="tooltip"], [data-testid*="citation"], [data-citation], [contenteditable="true"], script, style, iframe, [hidden], [aria-hidden="true"]';
+  const EXCLUDE = 'bdi, bdo, pre, code, kbd, samp, .katex, .katex-display, math, mjx-container, [data-math], svg, canvas, button, input, select, textarea, [role="button"], [role="menu"], [role="toolbar"], [role="dialog"], nav, aside, [role="navigation"], [role="menuitem"], [role="tab"], [role="tablist"], [role="tooltip"], [data-testid*="citation"], [data-citation], [contenteditable="true"], script, style, iframe, [hidden], [aria-hidden="true"]';
   const BLOCKS = `${FALLBACK},summary,${INLINE}`;
   const ANY_BLOCK = 'p,h1,h2,h3,h4,h5,h6,li,blockquote,ul,ol,table,td,th,dt,dd,figcaption,summary,div,section,article,pre,footer,header,nav,form';
   // Typography is independent of the conversation's direction rules.
@@ -115,7 +115,7 @@
     });
     let node;
     while ((node = walker.nextNode())) result += node.nodeValue + ' ';
-    return result;
+    return pcrtlStripMarkers(result);
   }
   function isProseDiv(el) {
     if (el.querySelector(ANY_BLOCK)) return false;
@@ -163,7 +163,7 @@
     const parent = el.parentElement?.closest('[data-pcrtl-text]');
     // Nested inline spans with dir=auto or unicode-bidi:plaintext can override
     // the paragraph base direction despite the parent being right-aligned.
-    return !!parent && !!visibleText(el).match(/[\p{Script=Arabic}\p{Script=Hebrew}]/u);
+    return !!parent && !el.closest(NO_NUMBERS);
   }
   function scan(root) {
     if (!root.isConnected || !isCandidate(root)) { clearTree(root); activeRoots.delete(root); return; }
@@ -240,33 +240,57 @@
     const record = numberChanges.get(node);
     if (!record) return;
     if (node.data === record.rendered) node.data = record.original;
-    else if (node.data.includes('\u2066\u200e') || node.data.includes('\u200e\u2069')) node.data = pcrtlStripMarkers(node.data);
+    else if (pcrtlStripMarkers(node.data) !== node.data) node.data = pcrtlStripMarkers(node.data);
     numberChanges.delete(node);
   }
   function formatNumbers(root) {
-    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-    let node;
-    while ((node = walker.nextNode())) {
-      const parent = node.parentElement;
-      const record = numberChanges.get(node);
-      if (record && node.data !== record.rendered) {
-        // Streaming or a client render replaced the text; keep the new text.
-        restoreNumber(node);
+    let run = [], local = null;
+    function flushRun() {
+      if (!run.length) return;
+      const base = local.getAttribute('data-pcrtl-text') || local.getAttribute('data-pcrtl-flow');
+      const originals = run.map(node => {
+        const record = numberChanges.get(node);
+        return record ? (node.data === record.rendered ? record.original : pcrtlStripMarkers(node.data)) : node.data;
+      });
+      const rendered = pcrtlFormatParts(originals, base);
+      for (let i = 0; i < run.length; i++) {
+        const node = run[i];
+        if (rendered[i] === originals[i]) numberChanges.delete(node);
+        else numberChanges.set(node, {original: originals[i], rendered: rendered[i]});
+        if (node.data !== rendered[i]) node.data = rendered[i];
       }
-      const local = parent?.closest('[data-pcrtl-text], [data-pcrtl-flow]');
-      const isRtl = local && (local.getAttribute('data-pcrtl-text') || local.getAttribute('data-pcrtl-flow')) === 'rtl';
-      if (!isRtl || parent.closest(EXCLUDE + ',' + NO_NUMBERS)) {
-        restoreNumber(node);
-        continue;
-      }
-      if (numberChanges.has(node)) continue;
-      const original = node.data;
-      if (!/[0-9۰-۹٠-٩(\[]/u.test(original)) continue;
-      const rendered = pcrtlIsolateNumbers(original);
-      if (rendered === original) continue;
-      numberChanges.set(node, { original, rendered });
-      node.data = rendered;
+      run = [];
+      local = null;
     }
+    // A block, line break, link, protected code/math or native bidi boundary
+    // terminates a run. Inline emphasis can share its surrounding text run.
+    function walk(node) {
+      if (node.nodeType === Node.TEXT_NODE) {
+        const parent = node.parentElement;
+        const next = parent?.closest('[data-pcrtl-text], [data-pcrtl-flow]');
+        if (!next) {
+          flushRun();
+          restoreNumber(node);
+          return;
+        }
+        if (next !== local) { flushRun(); local = next; }
+        run.push(node);
+        return;
+      }
+      if (node.nodeType !== Node.ELEMENT_NODE) return;
+      const blocked = node.matches(EXCLUDE + ',' + NO_NUMBERS);
+      const boundary = blocked || (node.matches(ANY_BLOCK + ',br') && !node.hasAttribute('data-pcrtl-inline'));
+      if (boundary) flushRun();
+      if (blocked) {
+        // Restore any markers in a subtree which became protected.
+        const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+        let text;
+        while ((text = walker.nextNode())) restoreNumber(text);
+      } else for (const child of node.childNodes) walk(child);
+      if (boundary) flushRun();
+    }
+    walk(root);
+    flushRun();
   }
   // The user's normal text-selection copy must not contain OUR invisible
   // boundaries. Keep rich HTML and the original digit/letter sequence.

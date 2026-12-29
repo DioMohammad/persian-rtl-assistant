@@ -5,26 +5,54 @@ function pcrtlSettings(value = {}) {
   return { mode: value && value.mode === 'off' ? 'off' : 'auto' };
 }
 
-/* Direction is computed from letters, not punctuation, Arabic digits or math.
-   English technical terms at the beginning of Persian sentences are common. */
-function pcrtlDirection(text, mode = 'auto') {
-  const rtlScript = /[\p{Script=Arabic}\p{Script=Hebrew}]/u;
-  const letter = /\p{L}/u;
-  let rtl = 0, ltr = 0, first = '';
-  for (const c of text) {
-    if (!letter.test(c)) continue;
-    if (rtlScript.test(c)) { rtl++; if (!first) first = 'rtl'; }
-    else { ltr++; if (!first) first = 'ltr'; }
+/* Match balanced parentheses, brackets and braces, including nested groups.
+   Incomplete or mismatched delimiters during streaming are left untouched. */
+function pcrtlBracketPairs(text) {
+  const close = new Map([['(', ')'], ['[', ']'], ['{', '}']]);
+  const stack = [], pairs = new Map();
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (close.has(c)) stack.push([i, close.get(c)]);
+    else if (c === ')' || c === ']' || c === '}') {
+      if (stack.length && stack[stack.length - 1][1] === c) {
+        pairs.set(stack.pop()[0], i);
+      } else stack.length = 0;
+    }
   }
-  if (!first || mode === 'off') return null;
-  return first === 'rtl' || (rtl >= 2 && rtl / (rtl + ltr) >= .16) ? 'rtl' : 'ltr';
+  return pairs;
 }
 
+/* Determine the language of the sentence, not of its parenthetical
+   translations. If all the letters are bracketed, use the whole text.
+   Preserve Persian sentences starting with a Latin technical term. */
+function pcrtlDirection(text, mode = 'auto') {
+  if (mode === 'off') return null;
+  const rtlScript = /[\p{Script=Arabic}\p{Script=Hebrew}]/u;
+  const letter = /\p{L}/u;
+  const pairs = pcrtlBracketPairs(text);
+  let outside = '';
+  for (let i = 0; i < text.length; i++) {
+    if (pairs.has(i)) { i = pairs.get(i); outside += ' '; }
+    else outside += text[i];
+  }
+  if (!letter.test(outside)) outside = text;
+  let rtl = 0, ltr = 0, first = '', last = '';
+  for (const c of outside) {
+    if (!letter.test(c)) continue;
+    last = rtlScript.test(c) ? 'rtl' : 'ltr';
+    if (last === 'rtl') rtl++; else ltr++;
+    if (!first) first = last;
+  }
+  if (!first) return null;
+  if (first === 'rtl') return 'rtl';
+  const ratio = rtl / (rtl + ltr);
+  return rtl >= 2 && (ratio >= .45 || (last === 'rtl' && ratio >= .30)) ? 'rtl' : 'ltr';
+}
 
 /* An RTL table supplies the context for a mixed-language cell. Even a
  * single Persian conjunction (e.g. NumPy و Pandas) makes the reading
  * order RTL. Pure Latin identifiers and numeric values remain LTR.
- * Outside tables the existing paragraph heuristic is unchanged. */
+ * Outside tables the paragraph's own language determines direction. */
 // Numeric sequences with an explicit arrow differ from an isolated value.
 // In a Persian table, "first ← second" is meant to be read right-to-left.
 // Preserve the actual arrow and render each magnitude as an LTR isolate.
@@ -71,25 +99,128 @@ function pcrtlTableDirection(headers, body, mode = 'auto', rowLabels = []) {
   return pcrtlDirection(body, 'auto');
 }
 
-/* LRI/PDI boundaries keep a signed quantity, its units, or a Latin/numeric
- * parenthesis together in the Unicode bidi algorithm. The internal LRM pair
- * also identifies OUR formatting so ordinary copy/restore can remove it. */
+/* Own, reversible bidi isolates. Directional marks identify our boundaries
+   and also keep signs/punctuation stable at the edge of numerical runs. */
 const PCRTL_LRI = '\u2066\u200e';
 const PCRTL_PDI = '\u200e\u2069';
+const PCRTL_RLI = '\u2067\u200f';
+const PCRTL_RPDI = '\u200f\u2069';
 function pcrtlStripMarkers(text) {
-  return text.split(PCRTL_LRI).join('').split(PCRTL_PDI).join('');
+  for (const marker of [PCRTL_LRI, PCRTL_PDI, PCRTL_RLI, PCRTL_RPDI]) {
+    text = text.split(marker).join('');
+  }
+  return text;
 }
-function pcrtlIsolateNumbers(text) {
-  // Leave native, already-isolated text alone, including intentional bidi controls.
-  if (/[\u2066-\u2069\u202a-\u202e]/u.test(text)) return text;
+
+function pcrtlBidiEdits(text, base = 'rtl') {
+  if (/[\u2066-\u2069\u202a-\u202e]/u.test(text)) return [];
+  if (!/[([{]/u.test(text) && (base !== 'rtl' || !/[0-9۰-۹٠-٩]/u.test(text))) return [];
   const digit = '[0-9۰-۹٠-٩]';
   const num = String.raw`${digit}+(?:[.,٬٫:/\-–−\u00a0\u202f\u2009]${digit}+)*(?:[eE][+\-−]?${digit}+)?`;
   const prefix = String.raw`(?:[A-Za-z][A-Za-z0-9._'-]*[ \t\u00a0\u202f\u2009]+){0,4}`;
   const value = String.raw`${prefix}(?:[vV])?(?:[$€£¥][ \t\u00a0\u202f\u2009]*)?[+\-−±]?${num}`;
   const unit = String.raw`(?:[ \t\u00a0\u202f\u2009]*(?:[°℃℉][CF]?|[%٪‰]|[A-Za-zµμΩ]+(?:[./·][A-Za-zµμΩ]+)*(?:[²³⁻¹⁰]+|\^[+\-−]?${digit}+)?)|(?:[ \t\u00a0\u202f\u2009]*[$€£¥]))?`;
   const quantity = String.raw`${value}${unit}(?:[ \t\u00a0\u202f\u2009]*[%٪‰])?`;
-  // Entire Latin/numeric parentheses or square brackets, but never Persian prose.
-  const group = String.raw`(?:\([A-Za-z0-9۰-۹٠-٩+\-−±][A-Za-z0-9۰-۹٠-٩ \t.,:/+\-−±%°µμΩ²³^=_]*\)|\[[A-Za-z0-9۰-۹٠-٩+\-−±][A-Za-z0-9۰-۹٠-٩ \t.,:/+\-−±%°µμΩ²³^=_]*\])`;
-  const pattern = new RegExp(String.raw`(?<![\p{L}\p{N}_])(?:${group}|${quantity})(?![\p{L}\p{N}_])`, 'gu');
-  return text.replace(pattern, chunk => PCRTL_LRI + chunk + PCRTL_PDI);
+  const pattern = new RegExp(String.raw`(?<![\p{L}\p{N}_])(?:${quantity})(?![\p{L}\p{N}_])`, 'gu');
+  const pairs = pcrtlBracketPairs(text);
+  const edits = [];
+  function open(at, dir) { edits.push({at, opening: true, marker: dir === 'rtl' ? PCRTL_RLI : PCRTL_LRI}); }
+  function close(at, dir) { edits.push({at, opening: false, marker: dir === 'rtl' ? PCRTL_RPDI : PCRTL_PDI}); }
+  function numbers(start, end, dir) {
+    if (dir !== 'rtl' || start === end) return;
+    for (const match of text.slice(start, end).matchAll(pattern)) {
+      const index = start + match.index;
+      open(index, 'ltr'); close(index + match[0].length, 'ltr');
+    }
+  }
+  // A Latin identifier and its bracketed qualifier form one LTR expression.
+  // Limit attachment to adjacent Latin/numeric tokens, not Persian words,
+  // arrows or sentence separators. This also covers versions and C++/C#.
+  const space = String.raw`[ \t\u00a0\u202f\u2009]`;
+  const token = String.raw`[+\-−±]?(?:[\p{Script=Latin}\p{Nd}°℃℉%٪‰µμΩ]|[.$€£¥](?=[\p{Script=Latin}\p{Nd}]))(?:[\p{Script=Latin}\p{M}\p{Nd}._+#'’°℃℉%٪‰µμΩ²³/·−–-]|[,٬٫:](?=\p{Nd}))*`;
+  const phrase = String.raw`${token}(?:${space}+${token})*`;
+  const tail = new RegExp(String.raw`(?<![\p{L}\p{N}_])${phrase}${space}*$`, 'u');
+  const head = new RegExp(String.raw`^${space}*${phrase}(?![\p{L}\p{N}_])`, 'u');
+  const gap = new RegExp(String.raw`^${space}*`, 'u');
+  function groupDirection(i, j, dir) {
+    const inner = text.slice(i + 1, j);
+    // Preserve the established right-to-left numerical arrow convention.
+    if (dir === 'rtl' && pcrtlTableArrowDirection(inner, dir) === 'rtl') return 'rtl';
+    return pcrtlDirection(inner) || (/\p{N}/u.test(inner) ? 'ltr' : dir);
+  }
+  function walk(start, end, dir, depth) {
+    if (depth >= 48) return; // bound work on pathological nesting
+    let plainStart = start;
+    for (let i = start; i < end; i++) {
+      const j = pairs.get(i);
+      if (j === undefined || j >= end) continue;
+      const local = groupDirection(i, j, dir);
+      if (dir === 'rtl' && local === 'ltr') {
+        const previous = text.slice(plainStart, i).match(tail);
+        // Attach the preceding technical name/quantity to its qualifier,
+        // keeping a single isolate across inline nodes and nested groups.
+        const begin = previous ? plainStart + previous.index : i;
+        let finish = j + 1;
+        let attached = !!previous;
+        while (finish < end) {
+          const rest = text.slice(finish, end);
+          const following = rest.match(head);
+          if (following && /\p{Script=Latin}/u.test(following[0])) {
+            finish += following[0].length;
+            attached = true;
+          }
+          // With an attached name, consecutive bracket annotations are
+          // part of the same expression (e.g. NumPy (2.5) [stable]).
+          const next = finish + text.slice(finish, end).match(gap)[0].length;
+          const nextEnd = pairs.get(next);
+          if (!attached || nextEnd === undefined || nextEnd >= end ||
+              groupDirection(next, nextEnd, dir) !== 'ltr') break;
+          finish = nextEnd + 1;
+        }
+        numbers(plainStart, begin, dir);
+        open(begin, 'ltr');
+        walk(begin, finish, 'ltr', depth + 1);
+        close(finish, 'ltr');
+        i = finish - 1;
+        plainStart = finish;
+        continue;
+      }
+      numbers(plainStart, i, dir);
+      if (local !== dir) open(i, local);
+      walk(i + 1, j, local, depth + 1);
+      if (local !== dir) close(j + 1, local);
+      i = j;
+      plainStart = j + 1;
+    }
+    numbers(plainStart, end, dir);
+  }
+  walk(0, text.length, base, 0);
+  return edits;
+}
+
+/* Format contiguous inline text without splitting or wrapping React nodes.
+   An opening boundary belongs to the following character's node, a closing
+   boundary to the previous one. Thus even groups spanning emphasis work. */
+function pcrtlFormatParts(parts, base = 'rtl') {
+  const edits = pcrtlBidiEdits(parts.join(''), base);
+  let offset = 0, cursor = 0;
+  return parts.map(part => {
+    if (!part.length) return part;
+    const end = offset + part.length;
+    let rendered = '', pos = 0;
+    while (cursor < edits.length) {
+      const edit = edits[cursor];
+      if (edit.at > end || (edit.at === end && edit.opening)) break;
+      const at = edit.at - offset;
+      rendered += part.slice(pos, at) + edit.marker;
+      pos = at;
+      cursor++;
+    }
+    rendered += part.slice(pos);
+    offset = end;
+    return rendered;
+  });
+}
+function pcrtlIsolateNumbers(text, base = 'rtl') {
+  return pcrtlFormatParts([text], base)[0];
 }
